@@ -1,0 +1,18 @@
+{
+  "name": "mistwarp-nim-agent",
+  "version": "0.1.0",
+  "description": "An NVIDIA NIM coding agent for MistWarp that writes projects as FRACTCH text and uses the standard MistWarp VM for everything else.",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "build": "node build.mjs",
+    "build:dev": "node build.mjs --dev",
+    "serve": "node serve.mjs",
+    "test": "node --test test/*.test.js",
+    "check": "node build.mjs --check && node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.0"
+  }
+}

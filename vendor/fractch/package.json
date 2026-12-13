@@ -1,0 +1,8 @@
+{
+  "name": "fractch",
+  "version": "0.10.3-mistwarp-fd6f84f",
+  "description": "Vendored FRACTCH browser core from the commit pinned by MistWarp",
+  "license": "MIT",
+  "type": "module",
+  "private": true
+}
