@@ -410,6 +410,7 @@ export class AgentPanel {
     }
 
     async refreshModels() {
+        this.saveSettings({ quiet: true });
         if (!this.settings.apiKey) {
             this.toast('Add an API key first', 'error');
             return;
