@@ -46,8 +46,9 @@ The hosted editor loads an untrusted URL in a sandboxed iframe, where this exten
 3. In MistWarp, choose **Add Extension** -> **Custom Extension** -> **Text**.
 4. Paste the loader and click **Load**.
 5. Click the green sparkle button in the bottom-right corner.
-6. Open **Settings**, paste your NVIDIA NIM key, click **Refresh**, choose a model, and click **Save**.
-7. Ask for a change.
+6. Open **Settings**, paste your NVIDIA NIM key, and click **Refresh**. MistWarp asks for permission to contact the base URL; click **Allow**.
+7. Choose a model and click **Save**.
+8. Ask for a change.
 
 ### Local MistWarp
 
@@ -170,6 +171,7 @@ test/                   node:test suites and the fake VM
 - **"MistWarp NIM Agent must run unsandboxed"** - the extension was loaded in a sandbox. Use the Text loader, upload the file with the Files tab, or run MistWarp locally and use `http://localhost:8000/`.
 - **"Script error." when loading a URL** - the hosted editor treats an unknown URL as an iframe sandbox, and the extension refuses to run there. This is expected; use the Text loader or the Files tab.
 - **"Add an NVIDIA NIM API key first"** - open Settings and paste a key. Click **Refresh** to check that the key works; Refresh saves the form first. Click **Save** after choosing a model.
+- **MistWarp asks for permission to contact the base URL** - click **Allow**. The extension uses `Scratch.fetch`, so MistWarp asks before the first request to each host.
 - **401 / 403** - the key is invalid or cannot use that model. Refresh the model list and choose another model.
 - **429** - the key is rate limited. The client retries twice with backoff, then reports the error.
 - **The write is refused as stale** - the project changed after the agent read it. Ask the agent to read again and retry; it is designed to do that.
