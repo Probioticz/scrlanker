@@ -1,8 +1,12 @@
-# MistWarp NIM Agent
+# Scrlanker
 
 An NVIDIA NIM coding agent inside [MistWarp](https://mistwarp.org). It writes your project's scripts as **FRACTCH** (the text form of Scratch used by MistWarp Code mode) and uses the standard MistWarp VM for everything else: sprites, costumes, sounds, variables, lists, extensions and project settings.
 
 This is the `scrlanker` project: now clankers can code on ur Scratch projects.
+
+## The extension is one JavaScript file
+
+`scrlanker.js` is the complete extension. MistWarp loads that single file; it checks `Scratch.extensions.unsandboxed`, then calls `Scratch.extensions.register(...)`. The `src/`, `vendor/` and `test/` directories are development source and tests used to build `scrlanker.js`; MistWarp never loads them.
 
 ## What it does
 
@@ -31,8 +35,8 @@ npm run serve
 The dev server prints two URLs and generates a loader snippet:
 
 ```text
-MistWarp NIM Agent dev server: http://localhost:8000/
-Extension URL: http://localhost:8000/dist/mistwarp-nim-agent.js
+Scrlanker dev server: http://localhost:8000/
+Extension URL: http://localhost:8000/scrlanker.js
 ```
 
 The extension must run unsandboxed because it edits the live project through the MistWarp VM. MistWarp only trusts a few extension URLs, so use one of these paths.
@@ -52,11 +56,11 @@ The hosted editor loads an untrusted URL in a sandboxed iframe, where this exten
 
 ### Local MistWarp
 
-MistWarp trusts `http://localhost:8000/`. If you run MistWarp locally over HTTP, use the URL tab with `http://localhost:8000/dist/mistwarp-nim-agent.js`.
+MistWarp trusts `http://localhost:8000/`. If you run MistWarp locally over HTTP, use the URL tab with `http://localhost:8000/scrlanker.js`.
 
 ### Upload the file
 
-You can also choose **Add Extension** -> **Custom Extension** -> **Files** and upload `dist/mistwarp-nim-agent.js`. Files loaded this way are trusted and run unsandboxed.
+You can also choose **Add Extension** -> **Custom Extension** -> **Files** and upload `scrlanker.js`. Files loaded this way are trusted and run unsandboxed.
 
 If MistWarp is served over HTTPS and your extension URL is HTTP, the browser may block the request as mixed content. Run MistWarp locally over HTTP, upload the file, or serve the extension over HTTPS and use the Text loader.
 
@@ -128,7 +132,7 @@ The agent is instructed to read before writing, prefer small edits, check diagno
 ## Development
 
 ```bash
-npm run build       # minified dist/mistwarp-nim-agent.js
+npm run build       # minified scrlanker.js
 npm run build:dev   # readable bundle with an inline source map
 npm test            # unit tests (node:test)
 npm run check       # bundle sanity check plus tests
@@ -168,16 +172,16 @@ test/                   node:test suites and the fake VM
 
 ## Troubleshooting
 
-- **"MistWarp NIM Agent must run unsandboxed"** - the extension was loaded in a sandbox. Use the Text loader, upload the file with the Files tab, or run MistWarp locally and use `http://localhost:8000/`.
+- **"Scrlanker must run unsandboxed"** - the extension was loaded in a sandbox. Use the Text loader, upload the file with the Files tab, or run MistWarp locally and use `http://localhost:8000/`.
 - **"Script error." when loading a URL** - the hosted editor treats an unknown URL as an iframe sandbox, and the extension refuses to run there. This is expected; use the Text loader or the Files tab.
 - **"Add an NVIDIA NIM API key first"** - open Settings and paste a key. Click **Refresh** to check that the key works; Refresh saves the form first. Click **Save** after choosing a model.
 - **MistWarp asks for permission to contact the base URL** - click **Allow**. The extension uses `Scratch.fetch`, so MistWarp asks before the first request to each host.
-- **The extension chooser stays open after loading** - close it with the X in its title bar. The NIM Agent panel is already active.
+- **The extension chooser stays open after loading** - close it with the X in its title bar. The Scrlanker panel is already active.
 - **401 / 403** - the key is invalid or cannot use that model. Refresh the model list and choose another model.
 - **429** - the key is rate limited. The client retries twice with backoff, then reports the error.
 - **The write is refused as stale** - the project changed after the agent read it. Ask the agent to read again and retry; it is designed to do that.
 - **The model rejects tools** - switch **Tool calling** to **Auto** or **JSON tool protocol**.
-- **The extension URL does not load** - make sure `npm run serve` is running and the URL ends in `/dist/mistwarp-nim-agent.js`. If MistWarp is HTTPS, use the Text loader or an HTTPS extension URL.
+- **The extension URL does not load** - make sure `npm run serve` is running and the URL ends in `/scrlanker.js`. If MistWarp is HTTPS, use the Text loader or an HTTPS extension URL.
 
 ## Credits
 

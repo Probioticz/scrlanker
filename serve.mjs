@@ -69,6 +69,6 @@ const server = createServer(async (request, response) => {
 });
 
 server.listen(port, () => {
-    console.log(`MistWarp NIM Agent dev server: http://localhost:${port}/`);
-    console.log(`Extension URL: http://localhost:${port}/dist/mistwarp-nim-agent.js`);
+    console.log(`Scrlanker dev server: http://localhost:${port}/`);
+    console.log(`Extension URL: http://localhost:${port}/scrlanker.js`);
 });

@@ -1,5 +1,5 @@
 {
-  "name": "mistwarp-nim-agent",
+  "name": "scrlanker",
   "version": "0.1.0",
   "description": "An NVIDIA NIM coding agent for MistWarp that writes projects as FRACTCH text and uses the standard MistWarp VM for everything else.",
   "type": "module",

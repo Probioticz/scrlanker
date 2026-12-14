@@ -1,11 +1,11 @@
 import { ProjectBridge } from './bridge.js';
 import { AgentPanel } from './ui/panel.js';
 
-export class NimAgentExtension {
+export class ScrlankerExtension {
     constructor(Scratch) {
         this.Scratch = Scratch;
         this.vm = Scratch.vm;
-        if (!this.vm) throw new Error('The NIM Agent needs the MistWarp VM. Load it in the editor.');
+        if (!this.vm) throw new Error('Scrlanker needs the MistWarp VM. Load it in the editor.');
         const fetchImpl = (url, options) => {
             if (typeof Scratch.fetch === 'function') return Scratch.fetch(url, options);
             if (typeof globalThis.fetch === 'function') return globalThis.fetch(url, options);
@@ -24,8 +24,8 @@ export class NimAgentExtension {
 
     getInfo() {
         return {
-            id: 'mistwarpnimagent',
-            name: 'NIM Agent',
+            id: 'scrlanker',
+            name: 'Scrlanker',
             color1: '#76b900',
             color2: '#5f9700',
             color3: '#4c7a00',

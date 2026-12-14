@@ -7,18 +7,18 @@ import { SettingsStore, normalizeSettings } from './settings.js';
 import { STYLES } from './styles.js';
 import { firstLine, truncate } from '../util/text.js';
 
-const HOST_ID = 'mistwarp-nim-agent-host';
+const HOST_ID = 'scrlanker-host';
 
 const TEMPLATE = `
 <div class="mw-root">
-  <button class="mw-fab" id="mw-fab" type="button" title="Open NIM Agent" aria-label="Open NIM Agent">
+  <button class="mw-fab" id="mw-fab" type="button" title="Open Scrlanker" aria-label="Open Scrlanker">
     <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path d="M12 2.5 14.6 9.4 21.5 12l-6.9 2.6L12 21.5l-2.6-6.9L2.5 12l6.9-2.6L12 2.5Z" fill="currentColor"/>
     </svg>
   </button>
-  <section class="mw-panel" id="mw-panel" role="dialog" aria-label="NIM Agent" hidden>
+  <section class="mw-panel" id="mw-panel" role="dialog" aria-label="Scrlanker" hidden>
     <header class="mw-head">
-      <div class="mw-brand"><span class="mw-dot"></span><strong>NIM Agent</strong></div>
+      <div class="mw-brand"><span class="mw-dot"></span><strong>Scrlanker</strong></div>
       <div class="mw-head-actions">
         <button class="mw-icon" id="mw-undo" type="button" title="Undo last agent change" aria-label="Undo last agent change">&#8630;</button>
         <button class="mw-icon" id="mw-clear" type="button" title="Clear conversation" aria-label="Clear conversation">&#9003;</button>
@@ -544,7 +544,7 @@ export class AgentPanel {
         const empty = document.createElement('div');
         empty.className = 'mw-empty';
         const title = document.createElement('strong');
-        title.textContent = 'Build with the NIM Agent';
+        title.textContent = 'Build with Scrlanker';
         const text = document.createElement('span');
         text.textContent = 'Describe a game, a mechanic or a fix. The agent reads your project, writes FRACTCH scripts, and uses the standard MistWarp tools for sprites, costumes, sounds and extensions.';
         empty.append(title, text);

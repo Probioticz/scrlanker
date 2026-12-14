@@ -3,7 +3,7 @@
 ## Build and test
 
 - `npm install`
-- `npm run build` - minified IIFE at `dist/mistwarp-nim-agent.js`
+- `npm run build` - minified IIFE at `scrlanker.js`
 - `npm run build:dev` - readable bundle with inline source map
 - `npm test` - `node:test` suites in `test/`
 - `npm run check` - bundle sanity check plus tests
@@ -35,6 +35,6 @@
 
 ## Manual verification
 
-Load the bundle in `editor.mistwarp.org` through the Text tab loader, or serve it on port 8000 and use the URL tab. A local mock NIM server on port 12001 works well; set the base URL to the workspace port 12001 URL and grant the host permission once.
+Load `scrlanker.js` in `editor.mistwarp.org` through the Text tab loader, or serve it on port 8000 and use the URL tab. A local mock NIM server on port 12001 works well; set the base URL to the workspace port 12001 URL and grant the host permission once.
 
 The real VM has been exercised for create sprite, write/edit FRACTCH, undo, SVG costume, WAV tone, sprite properties, variables, lists, pen extension, open target, run/stop, duplicate, rename, delete with confirmation, undo delete and project overview. Asset and extension changes count as project changes, so the read cache is cleared and the target must be read again before the next script edit.

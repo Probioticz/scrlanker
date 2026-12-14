@@ -36,10 +36,10 @@ test('persists a remembered key and drops an unremembered one', () => {
     const store = new SettingsStore(storage);
     const saved = store.save({ ...DEFAULT_SETTINGS, apiKey: 'nvapi-secret', rememberKey: true });
     assert.equal(saved.apiKey, 'nvapi-secret');
-    assert.match(storage.getItem('mistwarp.nimAgent.settings.v1'), /nvapi-secret/);
+    assert.match(storage.getItem('scrlanker.settings.v1'), /nvapi-secret/);
 
     store.save({ ...saved, rememberKey: false });
-    assert.doesNotMatch(storage.getItem('mistwarp.nimAgent.settings.v1'), /nvapi-secret/);
+    assert.doesNotMatch(storage.getItem('scrlanker.settings.v1'), /nvapi-secret/);
 });
 
 test('forgets the key', () => {

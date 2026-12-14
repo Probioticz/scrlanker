@@ -4,7 +4,7 @@ import { readFile, stat } from 'node:fs/promises';
 const dev = process.argv.includes('--dev');
 const check = process.argv.includes('--check');
 
-const banner = `/*! MistWarp NIM Agent - an NVIDIA NIM coding agent for MistWarp.
+const banner = `/*! Scrlanker - an NVIDIA NIM coding agent for MistWarp.
  * Writes scripts as FRACTCH and uses the standard MistWarp VM for everything else.
  * Bundled with FRACTCH (MIT, github.com/Mistium/FRACTCH) at MistWarp's pinned commit.
  */`;
@@ -18,7 +18,7 @@ const options = {
     legalComments: 'none',
     banner: { js: banner },
     logLevel: 'warning',
-    outfile: dev ? 'dist/mistwarp-nim-agent.dev.js' : 'dist/mistwarp-nim-agent.js',
+    outfile: dev ? 'scrlanker.dev.js' : 'scrlanker.js',
     minify: !dev,
     sourcemap: dev ? 'inline' : false
 };

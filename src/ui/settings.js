@@ -1,7 +1,7 @@
 import { DEFAULT_BASE_URL, DEFAULT_MODEL, normalizeBaseUrl } from '../agent/nim.js';
 import { clamp } from '../util/text.js';
 
-const STORAGE_KEY = 'mistwarp.nimAgent.settings.v1';
+const STORAGE_KEY = 'scrlanker.settings.v1';
 
 export const DEFAULT_SETTINGS = {
     apiKey: '',
