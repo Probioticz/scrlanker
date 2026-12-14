@@ -330,7 +330,7 @@ export class ProjectBridge {
     assertFresh(target, baseRevision) {
         const cached = this.reads.get(target.id);
         if (!cached) {
-            throw new Error(`Read ${this.targetName(target)} first with read_target_scripts, then write.`);
+            throw new Error(`Read ${this.targetName(target)} first with read_target_scripts, then write or edit.`);
         }
         const current = readTarget(this.vm, target.id);
         if (baseRevision && baseRevision !== current.revision) {
