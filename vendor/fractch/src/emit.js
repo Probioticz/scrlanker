@@ -1,0 +1,491 @@
+import {
+  createStringifier,
+  commentDeclLine,
+  freeCommentText,
+  commentRun,
+  leadingCommentRun,
+  withAttachedComments,
+  scriptLocalScope,
+} from './stringify.js';
+import { synthesizeProccode } from './buildBlocks.js';
+
+export function emitScriptFile({ target, script, subgraph, index, context, cfg = {} }) {
+  const body = emitScriptBody({ script, subgraph, context, cfg });
+  const header = scriptHeader({ target, script, subgraph, index });
+  const blocksArr = linearize(subgraph, script.topBlockId);
+  const imports = deriveImports(blocksArr, context);
+
+  return `${header}\n${imports}${imports ? '\n' : ''}${body}\n`;
+}
+
+export function emitMultiScriptFile({ target, entries, context, cfg = {}, includeAssets = false, prelude = '' }) {
+  const header =
+    `/**\n` + ` * target: ${escapeHeader(target.name)}\n` + ` * targetId: ${escapeHeader(target.id ?? '')}\n` + ` */\n`;
+  const assets = includeAssets ? emitAssetDecls(target) : '';
+  const bodies = entries.map(({ script, subgraph, comment }) =>
+    comment ? freeCommentText(comment) : emitScriptBody({ script, subgraph, context, cfg })
+  );
+  return `${header}\n${[prelude, assets, bodies.join('\n\n')].filter(Boolean).join('\n\n')}\n`;
+}
+
+export const RESERVED_ROOT_DIRS = ['assets', 'extensions', 'fonts'];
+
+export function targetDirNames(targets) {
+  const used = new Set(RESERVED_ROOT_DIRS);
+  const map = new Map();
+  for (const t of targets || []) {
+    const base = String(t?.name ?? '').replace(/[^a-zA-Z0-9-_]/g, '_') || 'target';
+    let dir = base;
+    let n = 2;
+    while (used.has(dir.toLowerCase())) dir = `${base}_${n++}`;
+    used.add(dir.toLowerCase());
+    map.set(t, dir);
+  }
+  return map;
+}
+
+export function targetAssetFiles(target) {
+  const used = new Set();
+  const map = new Map();
+  for (const asset of [...(target.costumes || []), ...(target.sounds || [])]) {
+    const md5ext = asset.md5ext || (asset.assetId && `${asset.assetId}.${asset.dataFormat || ''}`);
+    if (!md5ext || map.has(md5ext)) continue;
+    const cleanExt = (value) => String(value ?? '').replace(/[^A-Za-z0-9]/g, '');
+    const ext = cleanExt(asset.dataFormat) || cleanExt(String(md5ext).split('.').pop()) || 'dat';
+    const base = String(asset.name ?? 'asset').replace(/[^a-zA-Z0-9-_]/g, '_') || 'asset';
+    let file = `${base}.${ext}`;
+    let n = 2;
+    while (used.has(file.toLowerCase())) file = `${base}_${n++}.${ext}`;
+    used.add(file.toLowerCase());
+    map.set(md5ext, `assets/${file}`);
+  }
+  return map;
+}
+
+function emitAssetDecls(target) {
+  const fileMap = targetAssetFiles(target);
+  const fileFor = (asset) => {
+    const md5ext = asset.md5ext || (asset.assetId && `${asset.assetId}.${asset.dataFormat || ''}`);
+    return fileMap.get(md5ext) || `assets/${md5ext || 'missing'}`;
+  };
+  const lines = [];
+  const currentIndex = Number(target.currentCostume) || 0;
+  (target.costumes || []).forEach((c, i) => {
+    const parts = [`costume ${JSON.stringify(String(c.name ?? ''))}`, `file ${JSON.stringify(fileFor(c))}`];
+    parts.push(`center ${numText(c.rotationCenterX)},${numText(c.rotationCenterY)}`);
+    if (c.bitmapResolution != null && c.bitmapResolution !== 1) parts.push(`bitmap ${numText(c.bitmapResolution)}`);
+    if (i === currentIndex && currentIndex !== 0) parts.push('current');
+    lines.push(parts.join(' ') + ';');
+  });
+  for (const s of target.sounds || []) {
+    const parts = [`sound ${JSON.stringify(String(s.name ?? ''))}`, `file ${JSON.stringify(fileFor(s))}`];
+    if (s.rate != null) parts.push(`rate ${numText(s.rate)}`);
+    if (s.sampleCount != null) parts.push(`samples ${numText(s.sampleCount)}`);
+    if (s.format) parts.push(`format ${JSON.stringify(String(s.format))}`);
+    lines.push(parts.join(' ') + ';');
+  }
+  return lines.join('\n');
+}
+
+function numText(n) {
+  const v = Number(n);
+  return Number.isFinite(v) ? String(v) : '0';
+}
+
+export function emitTargetPrelude({ projectJson, target, monitors = [], workspaceComments = [] }) {
+  const lines = [];
+
+  if (target.isStage) {
+    const attrs = [];
+    if (numOr(target.volume, 100) !== 100) attrs.push(`volume ${numText(target.volume)}`);
+    if (numOr(target.tempo, 60) !== 60) attrs.push(`tempo ${numText(target.tempo)}`);
+    const video = target.videoState ?? 'on';
+    if (video !== 'on') attrs.push(`video ${/^[a-z]+$/.test(video) ? video : JSON.stringify(String(video))}`);
+    if (numOr(target.videoTransparency, 50) !== 50) attrs.push(`transparency ${numText(target.videoTransparency)}`);
+    if (target.textToSpeechLanguage) attrs.push(`tts ${JSON.stringify(String(target.textToSpeechLanguage))}`);
+    if (attrs.length) lines.push(`stage ${attrs.join(' ')};`);
+
+    const plat = projectJson?.meta?.platform;
+    if (plat?.name) {
+      lines.push(
+        `platform ${JSON.stringify(String(plat.name))}${plat.url ? ` from ${JSON.stringify(String(plat.url))}` : ''};`
+      );
+    }
+    const urls = projectJson?.extensionURLs || {};
+    for (const id of projectJson?.extensions || []) {
+      const url = urls[id];
+      if (url && String(url).startsWith('data:')) {
+        lines.push(`use ${JSON.stringify(id)} from ${JSON.stringify(`extensions/${sanitize(id)}.js`)};`);
+      } else {
+        lines.push(
+          url ? `use ${JSON.stringify(id)} from ${JSON.stringify(String(url))};` : `use ${JSON.stringify(id)};`
+        );
+      }
+    }
+  } else {
+    const attrs = [JSON.stringify(String(target.name ?? ''))];
+    if (numOr(target.x, 0) !== 0 || numOr(target.y, 0) !== 0)
+      attrs.push(`at ${numText(target.x)},${numText(target.y)}`);
+    if (numOr(target.size, 100) !== 100) attrs.push(`size ${numText(target.size)}`);
+    if (numOr(target.direction, 90) !== 90) attrs.push(`direction ${numText(target.direction)}`);
+    if (target.visible === false) attrs.push('hidden');
+    if (target.draggable === true) attrs.push('draggable');
+    if (target.rotationStyle && target.rotationStyle !== 'all around')
+      attrs.push(`rotation ${JSON.stringify(String(target.rotationStyle))}`);
+    if (numOr(target.volume, 100) !== 100) attrs.push(`volume ${numText(target.volume)}`);
+    if (target.layerOrder != null) attrs.push(`layer ${numText(target.layerOrder)}`);
+    lines.push(`sprite ${attrs.join(' ')};`);
+  }
+
+  for (const [id, entry] of Object.entries(target.variables || {})) {
+    if (!Array.isArray(entry)) continue;
+    const [name, value, isCloud] = entry;
+
+    if (/^!local_[A-Za-z0-9]+_/.test(String(name)) || /^local_\d+_/.test(String(name))) continue;
+    const idSuffix = ` id ${JSON.stringify(String(id))}`;
+    if (isCloud === true && String(name).startsWith('☁ ')) {
+      lines.push(`cloud ${varNameToken(String(name).slice(2))} = ${varValueText(value)}${idSuffix};`);
+    } else {
+      lines.push(`var ${varNameToken(name)} = ${varValueText(value)}${idSuffix};`);
+    }
+  }
+  for (const [id, entry] of Object.entries(target.lists || {})) {
+    if (!Array.isArray(entry)) continue;
+    const [name, value] = entry;
+    const idSuffix = ` id ${JSON.stringify(String(id))}`;
+    lines.push(`var ${varNameToken(name)} = ${JSON.stringify(Array.isArray(value) ? value : [])}${idSuffix};`);
+  }
+
+  for (const w of monitors) {
+    const line = watchDeclLine(w);
+    if (line) lines.push(line);
+  }
+
+  for (const w of commentRun(workspaceComments)) lines.push(w.text);
+
+  return lines.join('\n');
+}
+
+function numOr(v, dflt) {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : dflt;
+}
+
+const BARE_VAR_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+export function varNameToken(name) {
+  const s = String(name ?? '');
+  return BARE_VAR_NAME.test(s) ? s : JSON.stringify(s);
+}
+
+export function varValueText(v) {
+  if (typeof v === 'number' && Number.isFinite(v)) return String(v);
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (Array.isArray(v) || (v !== null && typeof v === 'object')) return `json(${JSON.stringify(v)})`;
+  return JSON.stringify(String(v ?? ''));
+}
+
+export function watchDeclLine(w) {
+  const head = w.opcode
+    ? `watch ${w.opcode}${watchParamsText(w.params)}`
+    : `watch ${w.isList ? 'list' : 'var'} ${JSON.stringify(String(w.name ?? ''))}`;
+  const parts = [head];
+  if (w.mode === 'large' || w.mode === 'slider') parts.push(w.mode);
+  if (numOr(w.x, 0) !== 0 || numOr(w.y, 0) !== 0) parts.push(`at ${numText(w.x)},${numText(w.y)}`);
+  if (numOr(w.width, 0) !== 0 || numOr(w.height, 0) !== 0) parts.push(`size ${numText(w.width)}x${numText(w.height)}`);
+  if (!w.isList) {
+    if (numOr(w.sliderMin, 0) !== 0 || numOr(w.sliderMax, 100) !== 100)
+      parts.push(`range ${numText(w.sliderMin)},${numText(w.sliderMax)}`);
+    if (w.isDiscrete === false) parts.push('continuous');
+  }
+  if (w.visible === false) parts.push('hidden');
+  if (w.sprite) parts.push(`sprite ${JSON.stringify(String(w.sprite))}`);
+  if (w.id) parts.push(`id ${JSON.stringify(String(w.id))}`);
+  return parts.join(' ') + ';';
+}
+
+function watchParamsText(params) {
+  const entries = Object.entries(params || {});
+  if (!entries.length) return '';
+  return `(${entries.map(([k, v]) => `${k}: ${JSON.stringify(String(v ?? ''))}`).join(', ')})`;
+}
+
+export function emitScriptBody({ script, subgraph, context, cfg = {} }) {
+  const { topBlockId, hatOpcode } = script;
+
+  const scriptContext = { ...context, declaredLocals: new Set(), ...scriptLocalScope(subgraph) };
+  const S = createStringifier(scriptContext);
+  context = scriptContext;
+
+  let body;
+  if (hatOpcode === 'procedures_definition' && context?.procByCode) {
+    const sig = defSignature(subgraph[topBlockId], subgraph, context);
+
+    const info = procInfoFor(subgraph[topBlockId], subgraph, context);
+    if (info) {
+      const scopeParamNames = new Map(info.params.map((p) => [p.name, p.ident]));
+      const scopeParamKinds = new Map(info.params.map((p) => [p.name, p.kind || 's']));
+      S.setContext({ ...context, scopeParamNames, scopeParamKinds });
+    }
+    let inner = subgraph[topBlockId]?.next ? S.renderBody(subgraph, subgraph[topBlockId].next, cfg) : '';
+    const { lines: above, moved } = leadingCommentRun(context?.blockComments?.get(topBlockId));
+    inner = prependComments(moved, inner);
+    const lead = above.map((text) => `${text}\n`).join('');
+    const at = atText(subgraph[topBlockId]);
+    body = inner ? `${lead}${sig}${at} {\n${indentBlock(inner)}\n}` : `${lead}${sig}${at} {}`;
+  } else {
+    const top = subgraph[topBlockId];
+    const sugar = top ? whenSugarFor(top, context, subgraph, S) : null;
+    if (sugar) {
+      let rest = top.next ? S.renderBody(subgraph, top.next, cfg) : '';
+      const { lines: above, moved } = leadingCommentRun(context?.blockComments?.get(topBlockId));
+      rest = prependComments(moved, rest);
+      const lead = above.map((text) => `${text}\n`).join('');
+      body = `${lead}when ${sugar}${atText(top)} {\n${indentBlock(rest)}\n}`;
+    } else {
+      const inner = renderFallbackBody(subgraph, topBlockId, cfg, context, S);
+      body = `script${atText(top)} {\n${indentBlock(inner)}\n}`;
+    }
+  }
+
+  return body;
+}
+
+function scriptHeader({ target, script, subgraph, index }) {
+  const { topBlockId, hatOpcode } = script;
+  return (
+    `/**\n` +
+    ` * target: ${escapeHeader(target.name)}\n` +
+    ` * targetId: ${escapeHeader(target.id ?? '')}\n` +
+    ` * topBlockId: ${escapeHeader(topBlockId)}\n` +
+    ` * hatOpcode: ${escapeHeader(hatOpcode || '')}\n` +
+    ` * threadIndex: ${index}\n` +
+    ` * pos: ${Math.round(subgraph[topBlockId]?.x ?? 0)},${Math.round(subgraph[topBlockId]?.y ?? 0)}\n` +
+    ` */\n`
+  );
+}
+
+export function emitIndex(files) {
+  const header = `/**\n * fractch index for all targets and scripts\n * count: ${files.length}\n */\n`;
+  const imports = files
+    .map((f) => {
+      const base = `import "${f.rel.replace(/\\.js$/i, '.fractch')}";`;
+      if (f.hatOpcode === 'procedures_definition' && f.label) {
+        return `${base} // ${escapeLabel(f.label)}`;
+      }
+      return base;
+    })
+    .join('\n');
+  return `${header}\n${imports}\n`;
+}
+
+export function emitTargetIndex(targetFiles) {
+  const header = `/**\n * fractch index for target\n * scripts: ${targetFiles.length}\n */\n`;
+  const imports = targetFiles
+    .map((f) => {
+      const shortRel = (f.targetRel || f.rel.split('/').slice(-2).join('/')).replace(/\\.js$/i, '.fractch');
+      const base = `import "${shortRel}";`;
+      if (f.hatOpcode === 'procedures_definition' && f.label) {
+        return `${base} // ${escapeLabel(f.label)}`;
+      }
+      return base;
+    })
+    .join('\n');
+  return `${header}\n${imports}\n`;
+}
+
+function linearize(subgraph, topId) {
+  const arr = [];
+  let cursor = topId;
+  while (cursor) {
+    const node = subgraph[cursor];
+    if (!node) break;
+    arr.push(node);
+    cursor = node.next;
+  }
+  return arr;
+}
+
+function renderFallbackBody(subgraph, topId, cfg, context, S) {
+  const ids = linearizeIds(subgraph, topId);
+  const lines = ids.map((id, index) => {
+    const block = subgraph[id];
+    const line =
+      index === 0 && needsExplicitTopOpcode(block)
+        ? S.mark(id, stringifyRawBlockCall(block, subgraph, S))
+        : S.stringifyBlockCall(block, subgraph, id, false, cfg);
+    return withAttachedComments(line, context?.blockComments?.get(id));
+  });
+  const last = ids.length ? subgraph[ids[ids.length - 1]] : null;
+  if (last && typeof last.next === 'string' && !subgraph[last.next]) {
+    lines.push(`danglingNext(${JSON.stringify(last.next)});`);
+  }
+  return lines.join('\n');
+}
+
+function prependComments(own, bodyText) {
+  if (!own?.length) return bodyText;
+  const lines = own.map((c) => commentDeclLine(c)).join('\n');
+  return bodyText ? `${lines}\n${bodyText}` : lines;
+}
+
+function linearizeIds(subgraph, topId) {
+  const ids = [];
+  let cursor = topId;
+  while (cursor) {
+    const node = subgraph[cursor];
+    if (!node) break;
+    ids.push(cursor);
+    cursor = node.next;
+  }
+  return ids;
+}
+
+function needsExplicitTopOpcode(block) {
+  return block && ['argument_reporter_boolean', 'data_variable'].includes(block.opcode);
+}
+
+function stringifyRawBlockCall(block, subgraph, S) {
+  const argParts = [];
+  const inputsStr = S.stringifyInputs(block, subgraph, true);
+  const fieldsStr = S.stringifyFields(block);
+  if (inputsStr) argParts.push(inputsStr);
+  if (fieldsStr) argParts.push(fieldsStr);
+  if (block.mutation) argParts.push(`mutation: ${JSON.stringify(block.mutation)}`);
+  return `${formatOpcodeName(block.opcode)}(${argParts.join(', ')});`;
+}
+
+function formatOpcodeName(opcode) {
+  const s = String(opcode || '');
+  const m = /^([A-Za-z][A-Za-z0-9]*)_(.+)$/.exec(s);
+  if (!m) return s;
+  const [, namespace, rest] = m;
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(rest)) return s;
+  return `${namespace}.${rest}`;
+}
+
+function escapeHeader(s) {
+  return String(s).replace(/[\\*\n\r]|(?<=\*)\//g, (c) => ({ '\n': '\\n', '\r': '\\r' })[c] ?? `\\${c}`);
+}
+
+function deriveImports(blocksArr, context) {
+  if (!context) return '';
+  const lines = new Set();
+
+  for (const b of blocksArr) {
+    if (b.opcode === 'procedures_call') {
+      const code = b.mutation?.proccode;
+      if (code) {
+        const procName = code;
+        lines.add(`import "../procedures_definition/${sanitize(procName)}.fractch";`);
+      }
+    }
+    if (b.opcode === 'event_broadcast' || b.opcode === 'event_broadcastandwait') {
+      const name = b.inputs?.BROADCAST_INPUT?.[1] && b.inputs.BROADCAST_INPUT[1];
+      if (typeof name === 'string') {
+        const listeners = context.broadcastMap.get(name) || [];
+        for (const l of listeners) {
+          lines.add(`import "../event_whenbroadcastreceived/${sanitize(l.topBlockId)}.fractch";`);
+        }
+      }
+    }
+  }
+  return Array.from(lines).join('\n');
+}
+
+function sanitize(name) {
+  return String(name).replace(/[^a-zA-Z0-9-_]/g, '_');
+}
+
+function procInfoFor(defBlock, subgraph, context) {
+  const protoId = defBlock?.inputs?.custom_block?.[1];
+  const proto = protoId ? subgraph[protoId] : undefined;
+  const code = proto?.mutation?.proccode;
+  return code && context.procByCode?.get(code);
+}
+
+function defSignature(defBlock, subgraph, context) {
+  const protoId = defBlock?.inputs?.custom_block?.[1];
+  const proto = protoId ? subgraph[protoId] : undefined;
+  const code = proto?.mutation?.proccode;
+  const info = procInfoFor(defBlock, subgraph, context);
+  const warp = proto?.mutation?.warp === true || proto?.mutation?.warp === 'true';
+  const warpLit = warp ? ' warp' : '';
+  if (!info) return `def @proc()${warpLit}`;
+  const params = info.params
+    .map((p) => (p.name != null && p.name !== p.ident ? `${p.ident}(${JSON.stringify(p.name)})` : p.ident))
+    .join(', ');
+  const derivable =
+    code != null &&
+    code === synthesizeProccode(info.ident, info.params.length) &&
+    info.params.every((p) => p.name === p.ident);
+  const codeLit = code != null && !derivable ? ` ${JSON.stringify(code)}` : '';
+  const color = proto?.mutation?.customcolor;
+  const colorLit = color ? ` color=${JSON.stringify(String(color))}` : '';
+
+  const returnsLit = info.returns === '2' ? ' returns=2' : '';
+  return `def @${info.ident}(${params})${codeLit}${warpLit}${returnsLit}${colorLit}`;
+}
+
+export function atText(block) {
+  if (!block || !block.topLevel) return '';
+  return ` at ${Math.round(block.x ?? 0)},${Math.round(block.y ?? 0)}`;
+}
+
+const BARE_NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function nameToken(name) {
+  return BARE_NAME_RE.test(name) && name !== 'at' ? name : JSON.stringify(name);
+}
+
+function whenSugarFor(block, context, subgraph, S) {
+  const op = block.opcode;
+  const fields = block.fields || {};
+  const inputs = Object.keys(block.inputs || {});
+  if (op === 'event_whengreaterthan' && !block.mutation && inputs.length === 1 && inputs[0] === 'VALUE') {
+    const menu = String(fields.WHENGREATERTHANMENU?.[0] ?? '').toLowerCase();
+    if (menu === 'loudness' || menu === 'timer') {
+      return `${menu} > ${S.inputValueText(block.inputs.VALUE, subgraph, 'VALUE')}`;
+    }
+  }
+  if (inputs.length || block.mutation) return null;
+  const fieldKeys = Object.keys(fields);
+  if (op === 'event_whenflagclicked' && !fieldKeys.length) return 'flag';
+  if (op === 'control_start_as_clone' && !fieldKeys.length) return 'clone';
+  if (op === 'event_whenthisspriteclicked' && !fieldKeys.length) return 'clicked';
+  if (op === 'event_whenbroadcastreceived' && fieldKeys.length === 1 && fieldKeys[0] === 'BROADCAST_OPTION') {
+    const [name, id] = fields.BROADCAST_OPTION;
+    if (typeof name !== 'string') return null;
+    if (id != null && !(context?.broadcastNameToId && context.broadcastNameToId.get(name) === id)) return null;
+    return `broadcast ${nameToken(name)}`;
+  }
+  if (op === 'event_whenkeypressed' && fieldKeys.length === 1 && fieldKeys[0] === 'KEY_OPTION') {
+    const name = fields.KEY_OPTION[0];
+    if (typeof name !== 'string') return null;
+    return `key ${nameToken(name)}`;
+  }
+  if (op === 'event_whenbackdropswitchesto' && fieldKeys.length === 1 && fieldKeys[0] === 'BACKDROP') {
+    const name = fields.BACKDROP[0];
+    if (typeof name !== 'string') return null;
+    return `backdrop ${nameToken(name)}`;
+  }
+  return null;
+}
+
+export function indentBlock(str, spaces = 2) {
+  if (!str) return '';
+  const pad = ' '.repeat(spaces);
+  let inRaw = false;
+  return str
+    .split('\n')
+    .map((l) => {
+      const out = l && !inRaw ? pad + l : l;
+      if ((l.match(/"""/g) || []).length % 2) inRaw = !inRaw;
+      return out;
+    })
+    .join('\n');
+}
+
+function escapeLabel(s) {
+  return String(s).replace(/[\r\n]+/g, ' ');
+}
